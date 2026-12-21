@@ -1,0 +1,67 @@
+@import "@databricks/appkit-ui/styles.css";
+
+/* Palette: ledger indigo (primary), cool paper background, teal accent, saffron for warnings. */
+:root {
+  --radius: 0.5rem;
+  --background: hsl(220 25% 97%);
+  --foreground: hsl(224 30% 14%);
+  --card: hsl(0 0% 100%);
+  --card-foreground: hsl(224 30% 14%);
+  --popover: hsl(0 0% 100%);
+  --popover-foreground: hsl(224 30% 14%);
+  --primary: hsl(226 58% 34%);
+  --primary-foreground: hsl(0 0% 100%);
+  --secondary: hsl(222 30% 93%);
+  --secondary-foreground: hsl(224 30% 18%);
+  --muted: hsl(222 25% 94%);
+  --muted-foreground: hsl(222 12% 40%);
+  --accent: hsl(178 40% 92%);
+  --accent-foreground: hsl(180 60% 18%);
+  --border: hsl(222 20% 88%);
+  --input: hsl(222 20% 84%);
+  --ring: hsl(226 58% 45%);
+
+  --chart-cat-1: hsla(226, 58%, 42%, 1);
+  --chart-cat-2: hsla(178, 55%, 34%, 1);
+  --chart-cat-3: hsla(36, 85%, 50%, 1);
+  --chart-cat-4: hsla(330, 45%, 48%, 1);
+  --chart-cat-5: hsla(200, 70%, 50%, 1);
+  --chart-cat-6: hsla(90, 35%, 42%, 1);
+  --chart-grid: hsla(222, 20%, 88%, 1);
+  --chart-axis-label: hsla(222, 12%, 38%, 1);
+  --chart-axis-title: hsla(224, 30%, 18%, 1);
+  --chart-tooltip-bg: hsla(0, 0%, 100%, 1);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: hsl(225 28% 9%);
+    --foreground: hsl(220 25% 94%);
+    --card: hsl(225 24% 13%);
+    --card-foreground: hsl(220 25% 94%);
+    --popover: hsl(225 24% 13%);
+    --popover-foreground: hsl(220 25% 94%);
+    --primary: hsl(226 80% 74%);
+    --primary-foreground: hsl(226 50% 12%);
+    --secondary: hsl(225 20% 20%);
+    --secondary-foreground: hsl(220 25% 94%);
+    --muted: hsl(225 20% 18%);
+    --muted-foreground: hsl(222 15% 70%);
+    --accent: hsl(180 35% 20%);
+    --accent-foreground: hsl(178 50% 88%);
+    --border: hsl(225 18% 22%);
+    --input: hsl(225 18% 26%);
+    --ring: hsl(226 80% 70%);
+
+    --chart-cat-1: hsla(226, 80%, 72%, 1);
+    --chart-cat-2: hsla(178, 50%, 55%, 1);
+    --chart-cat-3: hsla(36, 90%, 60%, 1);
+    --chart-cat-4: hsla(330, 60%, 68%, 1);
+    --chart-cat-5: hsla(200, 75%, 65%, 1);
+    --chart-cat-6: hsla(90, 40%, 60%, 1);
+    --chart-grid: hsla(225, 18%, 24%, 1);
+    --chart-axis-label: hsla(222, 15%, 72%, 1);
+    --chart-axis-title: hsla(220, 25%, 92%, 1);
+    --chart-tooltip-bg: hsla(225, 24%, 15%, 1);
+  }
+}

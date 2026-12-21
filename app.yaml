@@ -1,0 +1,12 @@
+command: ['pnpm', 'run', 'start']
+health_check:
+  path: /health
+env:
+  - name: DATABRICKS_WAREHOUSE_ID
+    value: "9c173c29faaf6811"
+  - name: DATABRICKS_VOLUME_UPLOADS
+    value: "/Volumes/teamlease_poc/raw/poc_data"
+  - name: DATABRICKS_JOB_ID
+    value: "988067778256381"
+  - name: DATABRICKS_GENIE_SPACE_ID
+    value: "01f1fafee7861f29a4022eda62983fca"

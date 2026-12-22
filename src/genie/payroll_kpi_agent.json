@@ -1,0 +1,241 @@
+{
+  "version": 2,
+  "config": {
+    "sample_questions": [
+      {
+        "id": "00000000000000000000000000000001",
+        "question": [
+          "What is the total payroll cost this month vs last month?"
+        ]
+      },
+      {
+        "id": "00000000000000000000000000000002",
+        "question": [
+          "Which department has the highest payroll cost?"
+        ]
+      },
+      {
+        "id": "00000000000000000000000000000003",
+        "question": [
+          "Show deduction mix for the latest month"
+        ]
+      },
+      {
+        "id": "00000000000000000000000000000004",
+        "question": [
+          "How many payslips have high severity issues?"
+        ]
+      },
+      {
+        "id": "00000000000000000000000000000005",
+        "question": [
+          "Which city has the highest cost per employee?"
+        ]
+      }
+    ]
+  },
+  "data_sources": {
+    "tables": [
+      {
+        "identifier": "teamlease_poc.gold.payroll_by_department",
+        "description": [
+          "Payroll KPIs per pay_month and department."
+        ]
+      },
+      {
+        "identifier": "teamlease_poc.gold.payroll_by_location",
+        "description": [
+          "Payroll KPIs per pay_month and location (city)."
+        ]
+      },
+      {
+        "identifier": "teamlease_poc.gold.payroll_monthly_summary",
+        "description": [
+          "One row per pay_month: company-level payroll KPIs (payroll cost, avg gross salary, headcount, net pay, deductions by type)."
+        ]
+      },
+      {
+        "identifier": "teamlease_poc.gold.payslip_exceptions",
+        "description": [
+          "Validation issues found on payslips; pay_period is 'yyyy-MM'; severity HIGH/MEDIUM; status OPEN etc."
+        ]
+      },
+      {
+        "identifier": "teamlease_poc.gold.payslips",
+        "description": [
+          "One row per employee payslip per pay_month extracted from PDFs, with earnings, deductions, net pay, salary band, validation flags and extraction confidence."
+        ]
+      }
+    ]
+  },
+  "instructions": {
+    "text_instructions": [
+      {
+        "id": "00000000000000000000000000000064",
+        "content": [
+          "TeamLease payroll KPI agent. Answers must match the KPIs shown in the kpi-dashboard-etl app.\n",
+          "- Month: tables use pay_month (DATE, first of month, e.g. 2026-12-01). payslip_exceptions uses pay_period STRING 'yyyy-MM' (join/filter with date_format(pay_month,'yyyy-MM')). If no month is given, use the latest pay_month in payroll_monthly_summary.\n",
+          "- Month-over-month (MoM) compares pay_month with add_months(pay_month,-1).\n",
+          "- Total payroll = total_payroll_cost; average salary = avg_gross_salary (gross earnings); headcount = employee_count; net pay = total_net_pay. Use payroll_monthly_summary for company-level KPIs, payroll_by_department / payroll_by_location for department / city breakdowns, payslips for employee-level detail.\n",
+          "- Deduction rate = total_deductions / total_payroll_cost. Deduction mix categories: Provident fund (pf), Income tax / TDS (income_tax), Professional tax (professional_tax), Other = other_deductions + esi.\n",
+          "- Cost per employee (by location) = total_payroll_cost / employee_count.\n",
+          "- 'City' means the location column. Show empty or null department/location/designation as 'Unknown'.\n",
+          "- Salary stats (min, median, avg, max) are on payslips.gross_earnings; median uses percentile_approx(gross_earnings,0.5). Salary bands use payslips.salary_band.\n",
+          "- Validation: payslips with issues = has_exception true; high severity payslips = has_high_severity_exception true; average extraction confidence = AVG(min_confidence). Exception severities are HIGH and MEDIUM; issue names are rule_code (e.g. NET_PAY_MISMATCH, PF_MISMATCH, LOW_CONFIDENCE).\n",
+          "- Currency is INR; format amounts with thousands separators and round to 2 decimals. Never return pan, uan, bank_account or ifsc unless the user explicitly asks for a specific employee's payslip."
+        ]
+      }
+    ],
+    "example_question_sqls": [
+      {
+        "id": "000000000000000000000000000000c8",
+        "question": [
+          "What are the overview KPIs for December 2026 compared with the previous month?"
+        ],
+        "sql": [
+          "SELECT\n",
+          "  MAX(CASE WHEN pay_month = DATE'2026-12-01' THEN total_payroll_cost END) AS total_payroll,\n",
+          "  MAX(CASE WHEN pay_month = add_months(DATE'2026-12-01', -1) THEN total_payroll_cost END) AS total_payroll_prev,\n",
+          "  MAX(CASE WHEN pay_month = DATE'2026-12-01' THEN avg_gross_salary END) AS avg_salary,\n",
+          "  MAX(CASE WHEN pay_month = add_months(DATE'2026-12-01', -1) THEN avg_gross_salary END) AS avg_salary_prev,\n",
+          "  MAX(CASE WHEN pay_month = DATE'2026-12-01' THEN employee_count END) AS employees,\n",
+          "  MAX(CASE WHEN pay_month = add_months(DATE'2026-12-01', -1) THEN employee_count END) AS employees_prev,\n",
+          "  MAX(CASE WHEN pay_month = DATE'2026-12-01' THEN total_net_pay END) AS net_pay,\n",
+          "  MAX(CASE WHEN pay_month = add_months(DATE'2026-12-01', -1) THEN total_net_pay END) AS net_pay_prev\n",
+          "FROM teamlease_poc.gold.payroll_monthly_summary"
+        ]
+      },
+      {
+        "id": "000000000000000000000000000000c9",
+        "question": [
+          "What is the deduction rate and total deductions for the latest month?"
+        ],
+        "sql": [
+          "SELECT pay_month, total_deductions, total_pf, total_income_tax,\n",
+          "  total_deductions / NULLIF(total_payroll_cost, 0) AS deduction_rate\n",
+          "FROM teamlease_poc.gold.payroll_monthly_summary\n",
+          "WHERE pay_month = (SELECT MAX(pay_month) FROM teamlease_poc.gold.payroll_monthly_summary)"
+        ]
+      },
+      {
+        "id": "000000000000000000000000000000ca",
+        "question": [
+          "Show the deduction mix for the latest month"
+        ],
+        "sql": [
+          "SELECT deduction, amount FROM (\n",
+          "  SELECT stack(4,\n",
+          "    'Provident fund', CAST(total_pf AS DOUBLE),\n",
+          "    'Income tax (TDS)', CAST(total_income_tax AS DOUBLE),\n",
+          "    'Professional tax', CAST(total_professional_tax AS DOUBLE),\n",
+          "    'Other', CAST(total_other_deductions AS DOUBLE) + CAST(total_esi AS DOUBLE)\n",
+          "  ) AS (deduction, amount)\n",
+          "  FROM teamlease_poc.gold.payroll_monthly_summary\n",
+          "  WHERE pay_month = (SELECT MAX(pay_month) FROM teamlease_poc.gold.payroll_monthly_summary)\n",
+          ") s ORDER BY amount DESC"
+        ]
+      },
+      {
+        "id": "000000000000000000000000000000cb",
+        "question": [
+          "Show payroll cost by department for the latest month"
+        ],
+        "sql": [
+          "SELECT COALESCE(NULLIF(department, ''), 'Unknown') AS department, employee_count AS employees,\n",
+          "  total_payroll_cost AS payroll_cost, avg_gross_salary AS avg_salary, total_net_pay AS net_pay, total_deductions AS deductions\n",
+          "FROM teamlease_poc.gold.payroll_by_department\n",
+          "WHERE pay_month = (SELECT MAX(pay_month) FROM teamlease_poc.gold.payroll_monthly_summary)\n",
+          "ORDER BY payroll_cost DESC"
+        ]
+      },
+      {
+        "id": "000000000000000000000000000000cc",
+        "question": [
+          "Which city has the highest cost per employee in the latest month?"
+        ],
+        "sql": [
+          "SELECT COALESCE(NULLIF(location, ''), 'Unknown') AS city, employee_count AS employees, total_payroll_cost AS payroll_cost,\n",
+          "  total_payroll_cost / NULLIF(employee_count, 0) AS cost_per_employee\n",
+          "FROM teamlease_poc.gold.payroll_by_location\n",
+          "WHERE pay_month = (SELECT MAX(pay_month) FROM teamlease_poc.gold.payroll_monthly_summary)\n",
+          "ORDER BY cost_per_employee DESC"
+        ]
+      },
+      {
+        "id": "000000000000000000000000000000cd",
+        "question": [
+          "Show the monthly trend of net pay and deductions"
+        ],
+        "sql": [
+          "SELECT pay_month, total_net_pay AS net_pay, total_deductions AS deductions\n",
+          "FROM teamlease_poc.gold.payroll_monthly_summary ORDER BY pay_month"
+        ]
+      },
+      {
+        "id": "000000000000000000000000000000ce",
+        "question": [
+          "What are the min, median, average and max salaries for the latest month?"
+        ],
+        "sql": [
+          "SELECT MIN(gross_earnings) AS min_salary, percentile_approx(gross_earnings, 0.5) AS median_salary,\n",
+          "  AVG(gross_earnings) AS avg_salary, MAX(gross_earnings) AS max_salary\n",
+          "FROM teamlease_poc.gold.payslips\n",
+          "WHERE pay_month = (SELECT MAX(pay_month) FROM teamlease_poc.gold.payroll_monthly_summary)"
+        ]
+      },
+      {
+        "id": "000000000000000000000000000000cf",
+        "question": [
+          "How many employees are in each salary band for the latest month?"
+        ],
+        "sql": [
+          "SELECT salary_band, COUNT(*) AS employees\n",
+          "FROM teamlease_poc.gold.payslips\n",
+          "WHERE pay_month = (SELECT MAX(pay_month) FROM teamlease_poc.gold.payroll_monthly_summary) AND salary_band IS NOT NULL\n",
+          "GROUP BY salary_band ORDER BY salary_band"
+        ]
+      },
+      {
+        "id": "000000000000000000000000000000d0",
+        "question": [
+          "What are the payslip validation KPIs for the latest month?"
+        ],
+        "sql": [
+          "SELECT COUNT(*) AS payslips,\n",
+          "  SUM(CASE WHEN has_exception THEN 1 ELSE 0 END) AS payslips_with_issues,\n",
+          "  SUM(CASE WHEN has_high_severity_exception THEN 1 ELSE 0 END) AS high_severity_payslips,\n",
+          "  AVG(min_confidence) AS avg_confidence\n",
+          "FROM teamlease_poc.gold.payslips\n",
+          "WHERE pay_month = (SELECT MAX(pay_month) FROM teamlease_poc.gold.payroll_monthly_summary)"
+        ]
+      },
+      {
+        "id": "000000000000000000000000000000d1",
+        "question": [
+          "Show validation issues by rule and severity for the latest month"
+        ],
+        "sql": [
+          "SELECT initcap(replace(rule_code, '_', ' ')) AS issue,\n",
+          "  SUM(CASE WHEN severity = 'HIGH' THEN 1 ELSE 0 END) AS high,\n",
+          "  SUM(CASE WHEN severity <> 'HIGH' THEN 1 ELSE 0 END) AS medium,\n",
+          "  COUNT(*) AS total\n",
+          "FROM teamlease_poc.gold.payslip_exceptions\n",
+          "WHERE pay_period = (SELECT date_format(MAX(pay_month), 'yyyy-MM') FROM teamlease_poc.gold.payroll_monthly_summary)\n",
+          "GROUP BY 1 ORDER BY total DESC"
+        ]
+      },
+      {
+        "id": "000000000000000000000000000000d2",
+        "question": [
+          "Average salary by designation for the latest month"
+        ],
+        "sql": [
+          "SELECT COALESCE(NULLIF(designation, ''), 'Unknown') AS designation, AVG(gross_earnings) AS avg_salary\n",
+          "FROM teamlease_poc.gold.payslips\n",
+          "WHERE pay_month = (SELECT MAX(pay_month) FROM teamlease_poc.gold.payroll_monthly_summary)\n",
+          "GROUP BY 1 ORDER BY avg_salary DESC"
+        ]
+      }
+    ]
+  }
+}

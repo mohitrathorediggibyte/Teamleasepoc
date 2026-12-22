@@ -1,0 +1,127 @@
+# TeamLease payroll insights: the AppKit app plus the two jobs it triggers.
+#
+#   databricks bundle validate -t prod
+#   databricks bundle deploy   -t prod      # upload code, create/update app + jobs
+#   databricks bundle run teamlease_poc -t prod   # deploy the new app code and (re)start it
+#
+# Target "prod" is the shared app teamlease-poc (bound to the existing app).
+# Target "dev" deploys a personal copy named tl-<your name> with its own jobs.
+bundle:
+  name: teamlease-poc
+
+variables:
+  app_name:
+    description: App name (lowercase letters, digits, hyphens; max 30 characters).
+    default: tl-${workspace.current_user.domain_friendly_name}
+  warehouse_id:
+    description: SQL warehouse the app queries (users need CAN_USE on it).
+    default: f2033f52cafcef8d # Serverless Starter Warehouse
+  uploads_volume:
+    description: Unity Catalog volume for uploads and email attachments.
+    default: teamlease_poc.raw.poc_data
+  email_mailbox:
+    description: Mailbox upload_from_mail reads, e.g. payroll@company.com. Required for the email job.
+    default: ""
+  email_senders:
+    description: Comma-separated allowed senders; '@domain.com' allows a whole domain. Required for the email job.
+    default: ""
+  email_secret_scope:
+    description: Secret scope holding tenant-id, client-id and client-secret for Microsoft Graph.
+    default: teamlease_email
+
+resources:
+  apps:
+    teamlease_poc:
+      name: ${var.app_name}
+      description: TeamLease payroll insights (AppKit)
+      source_code_path: .
+      user_api_scopes:
+        - sql
+        - dashboards.genie
+        - files.files
+      resources:
+        - name: sql-warehouse
+          sql_warehouse:
+            id: ${var.warehouse_id}
+            permission: CAN_USE
+        # No volume resource: uploads run as the signed-in user (on-behalf-of-user in
+        # server/server.ts), so users need WRITE VOLUME on ${var.uploads_volume}.
+        # Attaching the volume here needs MANAGE on catalog teamlease_poc to grant the
+        # app's service principal USE CATALOG.
+        # The app's service principal gets CAN_MANAGE on both jobs.
+        - name: upload-job
+          job:
+            id: ${resources.jobs.teamlease_poc_upload.id}
+            permission: CAN_MANAGE
+        - name: email-job
+          job:
+            id: ${resources.jobs.teamlease_poc_upload_from_email.id}
+            permission: CAN_MANAGE
+        # Ask Genie panel. Genie runs as the signed-in user, so users also need CAN_RUN
+        # on the space, SELECT on the gold tables and CAN_USE on the warehouse.
+        - name: genie-space
+          genie_space:
+            name: ${resources.genie_spaces.payroll_kpi_agent.title}
+            space_id: ${resources.genie_spaces.payroll_kpi_agent.id}
+            permission: CAN_RUN
+
+  genie_spaces:
+    # Copy of "TeamLease Payroll KPI Agent" from the adb-7488500312027058 workspace.
+    # Edit instructions, example SQL and sample questions in the JSON file.
+    payroll_kpi_agent:
+      title: TeamLease Payroll KPI Agent
+      description: >-
+        Ask questions about TeamLease payroll KPIs shown in the teamlease-poc app: payroll cost,
+        salaries, headcount, deductions, departments, cities and payslip validation issues.
+      warehouse_id: ${var.warehouse_id}
+      file_path: ./src/genie/payroll_kpi_agent.json
+      # Everyone with access to the app needs CAN_RUN here (workspace admins and the
+      # deployer already manage it). Add new app users here as well as on the app.
+      permissions:
+        - user_name: anuj.sen@diggibyte.com
+          level: CAN_RUN
+
+  jobs:
+    # Parses uploaded files into bronze/silver/gold. Triggered by the app after uploads.
+    # No job-level parameters: the app passes notebook parameters (file_paths), which
+    # Databricks rejects on jobs that define job-level parameters.
+    teamlease_poc_upload:
+      name: teamlease_poc_upload
+      max_concurrent_runs: 1
+      queue:
+        enabled: true
+      performance_target: PERFORMANCE_OPTIMIZED
+      tasks:
+        - task_key: Upload_to_raw_volumne
+          notebook_task:
+            notebook_path: ./src/jobs/upload_parse.py
+
+    # Saves Outlook payslip attachments to the volume, then starts teamlease_poc_upload.
+    teamlease_poc_upload_from_email:
+      name: teamlease_poc_upload_from_email
+      max_concurrent_runs: 1
+      queue:
+        enabled: true
+      performance_target: PERFORMANCE_OPTIMIZED
+      tasks:
+        - task_key: upload_from_email
+          notebook_task:
+            notebook_path: ./src/jobs/upload_from_mail.py
+            base_parameters:
+              mailbox: ${var.email_mailbox}
+              senders: ${var.email_senders}
+              secret_scope: ${var.email_secret_scope}
+              processing_job_id: ${resources.jobs.teamlease_poc_upload.id}
+
+targets:
+  dev:
+    mode: development
+    workspace:
+      host: https://adb-7405609077320494.14.azuredatabricks.net
+
+  prod:
+    default: true
+    workspace:
+      host: https://adb-7405609077320494.14.azuredatabricks.net
+    variables:
+      app_name: teamlease-poc

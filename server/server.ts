@@ -1,8 +1,8 @@
 import { analytics, createApp, files, genie, jobs, server, type FilePolicy } from '@databricks/appkit';
 import { z } from 'zod';
 
-// Uploads go through the app's service principal (consented by the app owner).
-// Users may list and add files, never delete or overwrite-by-delete.
+// Uploads run as the signed-in user (on-behalf-of-user), so each user needs WRITE VOLUME
+// on teamlease_poc.raw.poc_data. Users may list and add files, never delete or overwrite-by-delete.
 const uploadOnly: FilePolicy = (action) => action === 'list' || action === 'upload' || action === 'mkdir';
 
 createApp({
@@ -14,7 +14,9 @@ createApp({
     files({
       maxUploadSize: 50_000_000,
       volumes: {
-        uploads: { policy: uploadOnly },
+        uploads: { auth: 'on-behalf-of-user', policy: uploadOnly },
+        // Same volume, registered from DATABRICKS_VOLUME_FILES (required by AppKit); not used by the UI.
+        files: { auth: 'on-behalf-of-user', policy: uploadOnly },
       },
     }),
     jobs({

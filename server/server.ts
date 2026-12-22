@@ -26,6 +26,12 @@ createApp({
             file_paths: z.string().max(20_000),
           }),
         },
+        // DATABRICKS_JOB_EMAIL: upload_from_mail. Mailbox, senders and subject keyword
+        // are job parameters set on the job itself, so users can't change them from the app.
+        email: {
+          taskType: 'notebook',
+          params: z.object({}).strict(),
+        },
       },
     }),
   ],

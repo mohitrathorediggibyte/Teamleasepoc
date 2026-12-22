@@ -104,11 +104,22 @@ function NavLinks({ onClick }: { onClick?: () => void }) {
   );
 }
 
+/** TeamLease logo; shown in white on the dark theme so the black lettering stays readable. */
+function Logo({ className }: { className: string }) {
+  return (
+    <img
+      src="/teamlease-logo.png"
+      alt="TeamLease"
+      className={`w-auto select-none dark:brightness-0 dark:invert ${className}`}
+    />
+  );
+}
+
 function Brand() {
   return (
-    <div className="px-3">
+    <div className="space-y-3 px-3">
+      <Logo className="h-16" />
       <p className="text-base font-semibold text-foreground">{APP_NAME}</p>
-      <p className="text-xs text-muted-foreground">TeamLease</p>
     </div>
   );
 }
@@ -143,6 +154,7 @@ function Layout() {
               <NavLinks onClick={() => setOpen(false)} />
             </SheetContent>
           </Sheet>
+          <Logo className="h-8" />
           <p className="font-semibold text-foreground">{APP_NAME}</p>
         </header>
         <main className="mx-auto w-full max-w-7xl flex-1 p-4 md:p-8">

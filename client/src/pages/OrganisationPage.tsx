@@ -26,7 +26,10 @@ function RecentUploads() {
     const rank = (r: typeof a) => (!isTrue(r.processed) ? 1 : isTrue(r.in_master) ? 2 : 0);
     return rank(a) - rank(b);
   });
-  const newOnes = rows.filter((r) => isTrue(r.processed) && !isTrue(r.in_master));
+  // One entry per person: a new joiner can arrive with payslips for several months.
+  const newOnes = rows
+    .filter((r) => isTrue(r.processed) && !isTrue(r.in_master))
+    .filter((r, i, all) => all.findIndex((x) => x.employee_id === r.employee_id) === i);
   const uploadedAt = rows[0]?.ingested_at;
 
   return (

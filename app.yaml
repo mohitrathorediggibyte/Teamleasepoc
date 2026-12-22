@@ -8,5 +8,7 @@ env:
     value: "/Volumes/teamlease_poc/raw/poc_data"
   - name: DATABRICKS_JOB_ID
     value: "988067778256381"
+  - name: DATABRICKS_JOB_EMAIL
+    value: "886745180190127"
   - name: DATABRICKS_GENIE_SPACE_ID
     value: "01f1fafee7861f29a4022eda62983fca"

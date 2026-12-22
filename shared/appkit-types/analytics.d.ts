@@ -83,6 +83,31 @@ declare module "@databricks/appkit-ui/react" {
           deductions: number;
         }>;
       };
+    email_imports: {
+        name: "email_imports";
+        parameters: {
+          /** any - use sql.*() */
+          as_of: SQLTypeMarker;
+        };
+        result: Array<{
+          /** When the email arrived */
+          received_at: string;
+          /** Sender email address */
+          sender: string;
+          /** Email subject */
+          subject: string;
+          /** Original attachment name */
+          file_name: string;
+          /** @sqlType BIGINT */
+          file_size_bytes: number;
+          /** When the email job saved it */
+          imported_at: string;
+          /** @sqlType STRING */
+          pay_period: string;
+          /** @sqlType STRING */
+          stage: string;
+        }>;
+      };
     employees: {
         name: "employees";
         parameters: {

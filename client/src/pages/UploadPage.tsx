@@ -19,28 +19,14 @@ import { PageHeader } from "../components/PageHeader";
 import { Section } from "../components/Section";
 import { EmptyState, ErrorState, KpiCard, KpiRow, KpiSkeletons, TableSkeleton } from "../components/states";
 import { fetchJson, fetchOrThrow } from "../lib/fetch-or-throw";
+import { ACTIVE, duration, fetchRuns, runStatus, startJob, type Run } from "../lib/job-runs";
+import { EmailImport } from "../components/EmailImport";
 import { fmt } from "../lib/format";
 
 const VOLUME_ROOT = "/Volumes/teamlease_poc/raw/poc_data";
 const ACCEPT = ".pdf,.csv,.xlsx,.xls,.png,.jpg,.jpeg";
 const MAX_BYTES = 50_000_000;
 
-const RunSchema = z.object({
-  run_id: z.number(),
-  start_time: z.number().optional(),
-  end_time: z.number().optional(),
-  run_page_url: z.string().optional(),
-  state: z
-    .object({
-      life_cycle_state: z.string().optional(),
-      result_state: z.string().optional(),
-      state_message: z.string().optional(),
-    })
-    .optional(),
-});
-type Run = z.infer<typeof RunSchema>;
-const RunsSchema = z.object({ runs: z.array(RunSchema).optional() });
-const TriggerSchema = z.object({ runId: z.number() });
 const EntrySchema = z.object({
   name: z.string().optional(),
   path: z.string().optional(),
@@ -50,7 +36,6 @@ const EntrySchema = z.object({
 });
 type Entry = z.infer<typeof EntrySchema>;
 
-const ACTIVE = new Set(["QUEUED", "PENDING", "RUNNING", "TERMINATING", "BLOCKED", "WAITING_FOR_RETRY"]);
 
 function currentPeriod() {
   const d = new Date();
@@ -59,32 +44,6 @@ function currentPeriod() {
 
 function safeName(name: string) {
   return name.replace(/[^A-Za-z0-9._-]+/g, "_").replace(/^_+/, "") || "file";
-}
-
-function runStatus(r: Run): { label: string; variant: "default" | "secondary" | "destructive" | "outline" } {
-  const life = r.state?.life_cycle_state ?? "";
-  const result = r.state?.result_state ?? "";
-  if (ACTIVE.has(life)) return { label: life === "RUNNING" ? "Running" : "Queued", variant: "secondary" };
-  if (result === "SUCCESS") return { label: "Succeeded", variant: "default" };
-  if (result === "CANCELED") return { label: "Cancelled", variant: "outline" };
-  if (result) return { label: "Failed", variant: "destructive" };
-  return { label: life ? life.charAt(0) + life.slice(1).toLowerCase() : "Unknown", variant: "outline" };
-}
-
-function duration(r: Run) {
-  if (!r.start_time) return "—";
-  const end = r.end_time && r.end_time > 0 ? r.end_time : Date.now();
-  const s = Math.max(0, Math.round((end - r.start_time) / 1000));
-  return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${s % 60}s`;
-}
-
-async function fetchRuns(): Promise<{ runs: Run[] | null; error: string | null }> {
-  try {
-    const body = await fetchJson("/api/jobs/default/runs?limit=10", undefined, RunsSchema, (r) => `Couldn't load runs (${r.status})`);
-    return { runs: body.runs ?? [], error: null };
-  } catch (e) {
-    return { runs: null, error: e instanceof Error ? e.message : "Couldn't load runs" };
-  }
 }
 
 async function fetchEntries(path: string): Promise<{ entries: Entry[] | null; error: string | null }> {
@@ -105,22 +64,9 @@ async function fetchEntries(path: string): Promise<{ entries: Entry[] | null; er
 }
 
 async function triggerRun(paths: string[]): Promise<{ error: string | null; text: string }> {
-  let res: Response;
-  try {
-    res = await fetchOrThrow(
-      "/api/jobs/default/run",
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ params: { file_paths: paths.join(",") } }),
-      },
-      (r) => `Couldn't start processing (${r.status})`,
-    );
-  } catch (e) {
-    return { error: e instanceof Error ? e.message : "Couldn't start processing", text: "" };
-  }
-  const body = TriggerSchema.safeParse(await res.json().catch(() => null));
-  const run = body.success ? ` (run ${body.data.runId})` : "";
+  const r = await startJob("default", { file_paths: paths.join(",") });
+  if (r.error) return { error: r.error, text: "" };
+  const run = r.runId ? ` (run ${r.runId})` : "";
   return { error: null, text: `Processing started${run}. Dashboards update a few minutes after it succeeds.` };
 }
 
@@ -164,7 +110,7 @@ export function UploadPage() {
   const folder = `payslips/${period}`;
 
   const loadRuns = async () => {
-    const r = await fetchRuns();
+    const r = await fetchRuns("default");
     setRuns(r.runs);
     setRunsError(r.error);
   };
@@ -180,7 +126,7 @@ export function UploadPage() {
   useEffect(() => {
     let alive = true;
     const tick = () =>
-      void fetchRuns().then((r) => {
+      void fetchRuns("default").then((r) => {
         if (!alive) return;
         setRuns(r.runs);
         setRunsError(r.error);
@@ -358,7 +304,9 @@ export function UploadPage() {
         </Section>
       </div>
 
-      <Section title="2. Processing runs" description="Each run parses new files and refreshes bronze, silver and gold tables.">
+      <EmailImport onProcessingStarted={() => void loadRuns()} />
+
+      <Section title="3. Processing runs" description="Each run parses new files, including emailed ones, and refreshes bronze, silver and gold tables.">
         <div className="flex flex-wrap gap-2">
           <Button variant="outline" onClick={() => void loadRuns()}>
             <RefreshCw className="h-4 w-4" aria-hidden />
